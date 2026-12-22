@@ -1,6 +1,6 @@
 {
-  "name": "PickUpBuddy",
-  "short_name": "PickUpBuddy",
+  "name": "Pick Up Buddy",
+  "short_name": "Pick Up Buddy",
   "description": "Hold styr på børnehavetimer, ugemål og hentetider.",
   "lang": "da",
   "start_url": "./",
