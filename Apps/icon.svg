@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Apps">
+  <rect width="512" height="512" fill="#0c0e17"/>
+  <g fill="#181b2c" stroke="#c89b3c" stroke-width="14">
+    <rect x="96" y="96" width="142" height="142" rx="30"/>
+    <rect x="274" y="96" width="142" height="142" rx="30"/>
+    <rect x="96" y="274" width="142" height="142" rx="30"/>
+    <rect x="274" y="274" width="142" height="142" rx="30"/>
+  </g>
+  <g fill="#c89b3c">
+    <circle cx="167" cy="167" r="24"/>
+    <rect x="315" y="145" width="60" height="14" rx="7"/>
+    <rect x="315" y="175" width="42" height="14" rx="7"/>
+    <rect x="127" y="315" width="80" height="14" rx="7"/>
+    <path d="M345 315l14 28 14-28 14 28 14-28" fill="none" stroke="#c89b3c" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
