@@ -1,4 +1,4 @@
-const CACHE = 'pickupbuddy-v4'
+const CACHE = 'pickupbuddy-v5'
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './drelz-logo.png']
 
 self.addEventListener('install', (event) => {
