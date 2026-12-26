@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Page not found | Drelz</title>
+  <link rel="stylesheet" href="/shared/style.css">
+  <script>
+    (function () {
+      var match = /^\/bimbommusik(\/.*)?$/i.exec(location.pathname);
+      if (match) {
+        var rest = match[1] ? match[1].replace(/^\/+/, '') : '';
+        location.replace('/BimBomMusik/' + rest + location.search + location.hash);
+      }
+    })();
+  </script>
+</head>
+<body style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px">
+  <h1>404</h1>
+  <p style="color:var(--muted)">That page wasn't found.</p>
+  <a href="/" style="color:var(--accent);text-decoration:none;font-weight:600">&larr; Back to Drelz</a>
+</body>
+</html>
