@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useQrScanner } from '../hooks/useQrScanner';
+import { useQrScanner, type FacingMode } from '../hooks/useQrScanner';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { parseSpotifyCard } from '../lib/card';
 import { engine } from '../lib/engineInstance';
@@ -32,6 +32,17 @@ function QrGlyph() {
       <rect x="44" y="32" width="8" height="8" fill="currentColor" />
       <rect x="32" y="44" width="8" height="8" fill="currentColor" />
       <rect x="46" y="46" width="6" height="6" fill="currentColor" />
+    </svg>
+  );
+}
+
+function CameraSwapGlyph() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M20 11a8 8 0 0 0-13.7-5.6L4 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M4 4v4h4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M4 13a8 8 0 0 0 13.7 5.6L20 16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M20 20v-4h-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -179,12 +190,20 @@ export function Jukebox({
   onLogout: () => void;
 }) {
   const [scanning, setScanning] = useState(false);
+  const [facingMode, setFacingMode] = useState<FacingMode>('environment');
   const [pendingScan, setPendingScan] = useState<PendingScan | null>(null);
   const [preview, setPreview] = useState<CardPreview | null>(null);
   const cameraActive = scanning && snapshot.connection === 'ready' && !snapshot.authExpired;
 
-  const { videoRef, error: cameraError, retry: retryCamera } = useQrScanner(
+  const {
+    videoRef,
+    error: cameraError,
+    notice: cameraNotice,
+    activeFacingMode,
+    retry: retryCamera,
+  } = useQrScanner(
     cameraActive,
+    facingMode,
     (text) => {
       setPendingScan({ text, firstSeenAt: Date.now() });
     },
@@ -235,6 +254,14 @@ export function Jukebox({
     setScanning(false);
   };
 
+  const handleSwitchCamera = () => {
+    setPendingScan(null);
+    setFacingMode((mode) => (mode === 'environment' ? 'user' : 'environment'));
+  };
+
+  const cameraLabel = activeFacingMode === 'user' ? 'Front' : 'Rear';
+  const switchLabel = activeFacingMode === 'user' ? 'Switch to rear camera' : 'Switch to front camera';
+
   return (
     <div className="shell">
       <header className="topbar">
@@ -271,7 +298,13 @@ export function Jukebox({
           ) : (
             <>
               <div className="video-wrap">
-                <video ref={videoRef} className="camera-video" muted playsInline autoPlay />
+                <video
+                  ref={videoRef}
+                  className={`camera-video ${activeFacingMode === 'user' ? 'mirrored' : ''}`}
+                  muted
+                  playsInline
+                  autoPlay
+                />
                 <div className="scan-frame" aria-hidden="true">
                   <span className="corner tl" />
                   <span className="corner tr" />
@@ -303,8 +336,27 @@ export function Jukebox({
                 )}
               </div>
               <div className="camera-caption">
-                <span className="live-dot" aria-hidden="true" />
-                {cameraError ? 'Camera paused' : pendingScan ? 'Card detected — get ready!' : 'Point the camera at a card'}
+                <span className="camera-status">
+                  <span className="live-dot" aria-hidden="true" />
+                  <span className="camera-status-text">
+                    {cameraNotice ??
+                      (cameraError
+                        ? 'Camera paused'
+                        : pendingScan
+                          ? 'Card detected — get ready!'
+                          : 'Point the camera at a card')}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="camera-switch"
+                  onClick={handleSwitchCamera}
+                  aria-label={switchLabel}
+                  title={switchLabel}
+                >
+                  <CameraSwapGlyph />
+                  <span>{cameraLabel}</span>
+                </button>
               </div>
             </>
           )}

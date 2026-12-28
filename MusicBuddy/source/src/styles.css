@@ -189,6 +189,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   object-fit: cover;
   display: block;
 }
+.camera-video.mirrored { transform: scaleX(-1); }
 .scan-frame {
   position: absolute;
   inset: 14%;
@@ -211,13 +212,40 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .camera-caption {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 9px 12px;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
   font-size: 0.84rem;
   color: var(--muted);
   border-top: 1px solid var(--border);
 }
+.camera-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.camera-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.camera-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+.camera-switch:hover { border-color: var(--accent); }
+.camera-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .live-dot {
   width: 8px;
   height: 8px;

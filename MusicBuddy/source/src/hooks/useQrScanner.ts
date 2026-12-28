@@ -7,6 +7,8 @@ const MAX_SCAN_SIDE = 720;
 const VIDEO_READY_TIMEOUT_MS = 8000;
 const MAX_DECODE_FAILURES = 5;
 
+export type FacingMode = 'environment' | 'user';
+
 export interface CameraError {
   title: string;
   message: string;
@@ -42,10 +44,16 @@ export function describeCameraError(err: unknown): CameraError {
   };
 }
 
-export function useQrScanner(active: boolean, onDetect: (text: string) => void) {
+export function useQrScanner(
+  active: boolean,
+  facingMode: FacingMode,
+  onDetect: (text: string) => void,
+) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [error, setError] = useState<CameraError | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [activeFacingMode, setActiveFacingMode] = useState<FacingMode>(facingMode);
+  const [notice, setNotice] = useState<string | null>(null);
   const detectRef = useRef(onDetect);
   detectRef.current = onDetect;
   const presenceRef = useRef<QrPresence | null>(null);
@@ -55,6 +63,10 @@ export function useQrScanner(active: boolean, onDetect: (text: string) => void) 
       presenceRef.current = null;
       return;
     }
+
+    // Reset QR latching whenever the camera (re)starts, e.g. after switching cameras.
+    presenceRef.current = null;
+    setNotice(null);
 
     let cancelled = false;
     let stream: MediaStream | null = null;
@@ -115,7 +127,7 @@ export function useQrScanner(active: boolean, onDetect: (text: string) => void) 
         media = await mediaDevices.getUserMedia({
           audio: false,
           video: {
-            facingMode: { ideal: 'environment' },
+            facingMode: { ideal: facingMode },
             width: { ideal: 1280 },
             height: { ideal: 720 },
           },
@@ -130,6 +142,15 @@ export function useQrScanner(active: boolean, onDetect: (text: string) => void) 
         return;
       }
       stream = media;
+      const actualFacingMode = media.getVideoTracks()[0]?.getSettings().facingMode;
+      setActiveFacingMode(
+        actualFacingMode === 'user' || actualFacingMode === 'environment'
+          ? actualFacingMode
+          : facingMode,
+      );
+      if (actualFacingMode && actualFacingMode !== facingMode) {
+        setNotice('Requested camera is not available on this device.');
+      }
       const video = videoRef.current;
       if (!video) {
         fail({ title: 'Camera unavailable', message: 'Could not start the camera preview. Tap Retry.' });
@@ -206,11 +227,13 @@ export function useQrScanner(active: boolean, onDetect: (text: string) => void) 
       cancelled = true;
       stopStream();
     };
-  }, [active, attempt]);
+  }, [active, attempt, facingMode]);
 
   return {
     videoRef,
     error,
+    notice,
+    activeFacingMode,
     retry: () => setAttempt((value) => value + 1),
   };
 }
