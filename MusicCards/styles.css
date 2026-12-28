@@ -460,33 +460,46 @@ button { cursor: pointer; }
 .sheets[data-layout="3x5"] .card-title { font-size: 8pt; }
 
 .card-artist {
+  display: block;
+  width: 100%;
+  min-width: 0;
   font-size: 7.5pt;
-  line-height: 1.25;
+  line-height: 1.3;
   color: #4e5651;
-  min-height: 1.25em;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  word-break: break-word;
+  min-height: 1.3em;
+  border: none;
   border-radius: 2px;
-  padding: 0 1mm;
+  padding: 0.6mm 1mm;
+  margin: 0;
   outline: none;
-  cursor: text;
+  background: transparent;
+  text-align: center;
+  font-family: inherit;
 }
-.sheets[data-layout="3x5"] .card-artist { font-size: 6.8pt; }
-.card-artist:empty::before {
-  content: attr(data-placeholder);
+.card-artist::placeholder {
   color: #a5ada7;
   font-style: italic;
 }
+.sheets[data-layout="3x5"] .card-artist { font-size: 6.8pt; }
 .card-artist:hover { background: #f5f8f5; }
 .card-artist:focus {
   background: #eff7f1;
   box-shadow: inset 0 0 0 1px #9fceb0;
-  -webkit-line-clamp: unset;
-  overflow: visible;
 }
+
+/* Static text mirror of the artist input, printed instead of the form control. */
+.card-artist-print {
+  display: none;
+  width: 100%;
+  min-width: 0;
+  font-size: 7.5pt;
+  line-height: 1.3;
+  color: #4e5651;
+  text-align: center;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.sheets[data-layout="3x5"] .card-artist-print { font-size: 6.8pt; }
 
 .card-url {
   margin-top: auto;
@@ -595,8 +608,7 @@ button { cursor: pointer; }
   }
   .sheet-label { display: none !important; }
   .card-grid { height: calc(297mm - 20mm); }
-  .card-artist:hover { background: transparent; }
-  .card-artist:focus { background: transparent; box-shadow: none; }
-  .card-artist:empty::before { color: transparent; } /* don't print placeholder */
+  .card-artist { display: none !important; }
+  .card-artist-print { display: block; }
   .card { break-inside: avoid; page-break-inside: avoid; }
 }

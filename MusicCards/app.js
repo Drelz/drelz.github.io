@@ -306,31 +306,27 @@
     titleEl.title = card.title || '';
     meta.appendChild(titleEl);
 
-    const artistEl = document.createElement('div');
+    const artistEl = document.createElement('input');
+    artistEl.type = 'text';
     artistEl.className = 'card-artist';
-    artistEl.contentEditable = 'plaintext-only';
-    // Fallback for browsers without plaintext-only (Firefox < 136 etc.)
-    if (artistEl.contentEditable !== 'plaintext-only') {
-      artistEl.contentEditable = 'true';
-    }
-    artistEl.spellcheck = false;
-    artistEl.dataset.placeholder = 'Artist (click to edit)';
-    artistEl.textContent = card.artist || '';
-    artistEl.setAttribute('role', 'textbox');
+    artistEl.placeholder = 'Artist (type name)';
+    artistEl.value = card.artist || '';
     artistEl.setAttribute('aria-label', 'Artist for ' + (card.title || 'this card'));
-    artistEl.addEventListener('input', () => {
-      const value = artistEl.textContent || '';
-      card.artist = value.trim();
+    artistEl.autocomplete = 'off';
+    artistEl.spellcheck = false;
+    const artistPrintEl = document.createElement('div');
+    artistPrintEl.className = 'card-artist-print';
+    artistPrintEl.textContent = card.artist || '';
+
+    const syncArtist = () => {
+      card.artist = artistEl.value.trim();
+      artistPrintEl.textContent = card.artist;
+    };
+    artistEl.addEventListener('input', syncArtist);
+    artistEl.addEventListener('change', () => {
+      artistEl.value = artistEl.value.trim();
+      syncArtist();
     });
-    // Prevent rich-text paste in browsers where plaintext-only isn't supported.
-    artistEl.addEventListener('paste', (e) => {
-      if (artistEl.contentEditable === 'true') {
-        e.preventDefault();
-        const text = (e.clipboardData || window.clipboardData).getData('text/plain');
-        document.execCommand('insertText', false, text);
-      }
-    });
-    // Avoid Enter creating new lines.
     artistEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -338,6 +334,7 @@
       }
     });
     meta.appendChild(artistEl);
+    meta.appendChild(artistPrintEl);
 
     el.appendChild(meta);
 
@@ -386,6 +383,8 @@
       }
       const artistEl = el.querySelector('.card-artist');
       if (artistEl) artistEl.setAttribute('aria-label', 'Artist for ' + (card.title || 'this card'));
+      const artistPrintEl = el.querySelector('.card-artist-print');
+      if (artistPrintEl) artistPrintEl.textContent = card.artist || '';
       // Update placeholder cover alt if still placeholder? not critical.
     }
 
