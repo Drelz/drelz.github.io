@@ -398,7 +398,7 @@
           img.src = card.cover;
           img.alt = card.title ? ('Cover: ' + card.title) : 'Album cover';
           img.loading = 'lazy';
-              img.referrerPolicy = 'no-referrer';
+          img.referrerPolicy = 'no-referrer';
           img.decoding = 'async';
           img.addEventListener('error', () => {
             img.replaceWith(buildCoverPlaceholder());
