@@ -8,6 +8,9 @@ A personal to-do board. Items live in tag columns (an item can carry several tag
 ### PickUpBuddy
 Track kindergarten hours per child with weekday drop-off/pick-up times, a weekly goal (e.g. 30 h) and suggestions for the latest pickup time so the goal isn't exceeded. Supports entering hours for all children at once or individually, *Lukkedag* (kindergarten closed — lowers the weekly goal by 1/5 per day, with Danish national holidays pre-filled) and *Fravær* (sick/vacation/day off — does not lower the goal), plus weekly history and stats. Shared drelz gold theme with light/dark mode, saved locally per device; installable as a PWA and works offline.
 
+### MusicBuddy
+Scan a Spotify track or album QR card with your phone's camera and play it on the phone. Playback stops by itself at the end of the track or album. Installable as a PWA (and as an Android TWA APK) and works offline.
+
 ## MTG
 
 <img width="352" height="312" alt="drelz-main" src="https://github.com/user-attachments/assets/35de91a6-0303-4a9b-b3ec-bbe6f6d5fa72" />

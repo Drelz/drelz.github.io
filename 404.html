@@ -7,10 +7,10 @@
   <link rel="stylesheet" href="/shared/style.css">
   <script>
     (function () {
-      var match = /^\/bimbommusik(\/.*)?$/i.exec(location.pathname);
+      var match = /^\/(?:bimbommusik|musicbuddy)(\/.*)?$/i.exec(location.pathname);
       if (match) {
         var rest = match[1] ? match[1].replace(/^\/+/, '') : '';
-        location.replace('/BimBomMusik/' + rest + location.search + location.hash);
+        location.replace('/MusicBuddy/' + rest + location.search + location.hash);
       }
     })();
   </script>
@@ -19,5 +19,6 @@
   <h1>404</h1>
   <p style="color:var(--muted)">That page wasn't found.</p>
   <a href="/" style="color:var(--accent);text-decoration:none;font-weight:600">&larr; Back to Drelz</a>
+  <noscript><a href="/MusicBuddy/" style="color:var(--accent);text-decoration:none;font-weight:600">Open MusicBuddy</a></noscript>
 </body>
 </html>

@@ -1,0 +1,32 @@
+{
+  "name": "musicbuddy",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "deploy": "npm run build && node scripts/deploy.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "lint": "oxlint src",
+    "icons": "node scripts/generate-icons.mjs",
+    "apk:update": "cd twa && npx @bubblewrap/cli update",
+    "apk:build": "cd twa && npx @bubblewrap/cli build"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zxing-wasm": "3.1.9"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "oxlint": "^1.98.0",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
