@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MusicCards</title>
+  <meta name="description" content="Turn Spotify song links into printable QR music cards for MusicBuddy.">
+  <link rel="icon" href="./icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar no-print">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+            <path d="M14 14h2v2h-2zM17 17h2v2h-2zM19 14h2v2h-2zM14 19h2v2h-2zM19 19h2v2h-2z" fill="currentColor" stroke="none"></path>
+          </svg>
+        </div>
+        <div>
+          <p class="eyebrow">MusicBuddy companion</p>
+          <h1>MusicCards</h1>
+          <p class="lede">Paste Spotify song links, get printable QR cards.</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="printBtn" class="btn btn-primary" type="button" disabled>
+          <span class="btn-icon" aria-hidden="true">🖨</span> Print cards
+        </button>
+      </div>
+    </header>
+
+    <main class="layout no-print">
+      <section class="panel input-panel">
+        <div class="panel-head">
+          <div>
+            <p class="panel-step">1. Add songs</p>
+            <h2>Spotify links</h2>
+          </div>
+          <p class="panel-hint">One link per line. Tracks and albums work.</p>
+        </div>
+        <label class="field-label" for="linksInput">Paste links</label>
+        <textarea id="linksInput" class="links-input" rows="10" spellcheck="false" placeholder="https://open.spotify.com/track/...
+https://open.spotify.com/track/...
+spotify:track:..."></textarea>
+        <div class="input-actions">
+          <button id="generateBtn" class="btn btn-primary" type="button">Generate cards</button>
+          <button id="clearBtn" class="btn btn-ghost" type="button">Clear</button>
+          <span id="inputCount" class="input-count" aria-live="polite"></span>
+        </div>
+        <p class="help-note">Tip: the QR encodes the Spotify link, so MusicBuddy can scan it. Title and cover are fetched automatically; artist can be edited on each card.</p>
+      </section>
+
+      <section class="panel options-panel">
+        <div class="panel-head">
+          <div>
+            <p class="panel-step">2. Layout</p>
+            <h2>Print setup</h2>
+          </div>
+        </div>
+
+        <div class="option-group">
+          <label class="field-label" for="layoutSelect">Cards per A4 sheet</label>
+          <select id="layoutSelect" class="select">
+            <option value="3x4" selected>3 × 4 — 12 cards (recommended)</option>
+            <option value="3x5">3 × 5 — 15 cards</option>
+          </select>
+        </div>
+
+        <div class="option-group">
+          <label class="check-label">
+            <input id="cutGuides" type="checkbox" checked>
+            <span>Show cut guides</span>
+          </label>
+          <label class="check-label">
+            <input id="showUrl" type="checkbox">
+            <span>Show short link on card</span>
+          </label>
+        </div>
+
+        <div class="summary-card" aria-live="polite">
+          <div class="summary-row"><span>Cards</span><strong id="statCards">0</strong></div>
+          <div class="summary-row"><span>Sheets</span><strong id="statSheets">0</strong></div>
+          <div class="summary-row"><span>Layout</span><strong id="statLayout">3 × 4</strong></div>
+        </div>
+
+        <div id="statusArea" class="status-area" aria-live="polite"></div>
+      </section>
+    </main>
+
+    <section class="preview-section">
+      <div class="preview-head no-print">
+        <div>
+          <p class="panel-step">3. Preview</p>
+          <h2>Printable sheets</h2>
+        </div>
+        <p class="preview-note">This is what will print. Click an artist name to edit it.</p>
+      </div>
+
+      <div id="emptyState" class="empty-state no-print">
+        <div class="empty-icon" aria-hidden="true">♫</div>
+        <h3>No cards yet</h3>
+        <p>Paste some Spotify links above and press <strong>Generate cards</strong>.</p>
+      </div>
+
+      <div id="sheets" class="sheets" data-layout="3x4"></div>
+    </section>
+
+    <footer class="footer no-print">
+      <p>Made for <a href="../MusicBuddy/" target="_blank" rel="noopener">MusicBuddy</a>. QR codes contain the Spotify link (track/album). Metadata from Spotify oEmbed.</p>
+    </footer>
+  </div>
+
+  <script src="./vendor/qrcode-generator.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
