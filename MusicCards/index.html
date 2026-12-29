@@ -6,7 +6,7 @@
   <title>MusicCards</title>
   <meta name="description" content="Turn Spotify song links into printable QR music cards for MusicBuddy.">
   <link rel="icon" href="./icon.svg">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=2">
 </head>
 <body>
   <div class="app">
@@ -27,6 +27,7 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <button id="spotifyAuthBtn" class="btn btn-ghost" type="button">Sign in with Spotify</button>
         <button id="printBtn" class="btn btn-primary" type="button" disabled>
           <span class="btn-icon" aria-hidden="true">🖨</span> Print cards
         </button>
@@ -51,7 +52,7 @@ spotify:track:..."></textarea>
           <button id="clearBtn" class="btn btn-ghost" type="button">Clear</button>
           <span id="inputCount" class="input-count" aria-live="polite"></span>
         </div>
-        <p class="help-note">Tip: the QR encodes the Spotify link, so MusicBuddy can scan it. Title and cover are fetched automatically; artist can be edited on each card.</p>
+        <p class="help-note">Tip: the QR encodes the Spotify link, so MusicBuddy can scan it. Title, cover, and artist are fetched automatically when signed in with Spotify; any artist can be edited on the card.</p>
       </section>
 
       <section class="panel options-panel">
@@ -97,7 +98,7 @@ spotify:track:..."></textarea>
           <p class="panel-step">3. Preview</p>
           <h2>Printable sheets</h2>
         </div>
-        <p class="preview-note">This is what will print. Click an artist name to edit it.</p>
+        <p class="preview-note">This is what will print. Click the artist field to edit it.</p>
       </div>
 
       <div id="emptyState" class="empty-state no-print">
@@ -110,11 +111,12 @@ spotify:track:..."></textarea>
     </section>
 
     <footer class="footer no-print">
-      <p>Made for <a href="../MusicBuddy/" target="_blank" rel="noopener">MusicBuddy</a>. QR codes contain the Spotify link (track/album). Metadata from Spotify oEmbed.</p>
+      <p>Made for <a href="../MusicBuddy/" target="_blank" rel="noopener">MusicBuddy</a>. QR codes contain the Spotify link (track/album). Metadata from Spotify oEmbed and the Spotify Web API.</p>
     </footer>
   </div>
 
-  <script src="./vendor/qrcode-generator.min.js"></script>
-  <script src="./app.js"></script>
+  <script src="./vendor/qrcode-generator.min.js?v=2"></script>
+  <script src="./spotify.js?v=2"></script>
+  <script src="./app.js?v=2"></script>
 </body>
 </html>

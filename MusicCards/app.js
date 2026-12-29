@@ -4,12 +4,15 @@
  *
  * - QR encodes the canonical Spotify URL (MusicBuddy-compatible).
  * - Title + cover are auto-fetched via Spotify oEmbed (no auth).
- * - Artist is editable by hand before printing.
+ * - Artist is auto-filled from the Spotify Web API when signed in, and always editable by hand.
  */
 (() => {
   'use strict';
 
+  const spotify = window.MusicCardsSpotify;
+
   // ─── Elements ────────────────────────────────────────────────────────────
+  const spotifyAuthBtn = document.getElementById('spotifyAuthBtn');
   const linksInput = document.getElementById('linksInput');
   const generateBtn = document.getElementById('generateBtn');
   const clearBtn = document.getElementById('clearBtn');
@@ -39,6 +42,7 @@
    * @property {string} uri        - spotify:track:...
    * @property {string} title
    * @property {string} artist
+   * @property {boolean} artistEdited - true once the user edited the artist by hand
    * @property {string} cover      - image URL
    * @property {'loading'|'ready'|'error'} status
    * @property {string} [error]
@@ -118,6 +122,44 @@
       title: (data && typeof data.title === 'string' ? data.title : '').trim(),
       cover: (data && typeof data.thumbnail_url === 'string' ? data.thumbnail_url : '').trim(),
     };
+  }
+
+  async function loadCardMetadata(card) {
+    const artists = !card.artistEdited && spotify.isSignedIn()
+      ? spotify.fetchArtists(card.kind, card.spotifyId)
+      : Promise.resolve(null);
+    const [oembedResult, artistResult] = await Promise.allSettled([fetchOembed(card.url), artists]);
+
+    const patch = {};
+    let oembedFailed = false;
+    if (oembedResult.status === 'fulfilled') {
+      const meta = oembedResult.value;
+      if (meta.title) card.title = meta.title;
+      else if (card.title.indexOf('Loading') === 0) card.title = card.kind === 'album' ? 'Untitled album' : 'Untitled track';
+      if (meta.cover) card.cover = meta.cover;
+      patch.title = card.title;
+      patch.cover = card.cover;
+      card.status = 'ready';
+    } else {
+      oembedFailed = true;
+      card.status = 'error';
+      card.error = oembedResult.reason && oembedResult.reason.message ? oembedResult.reason.message : 'Metadata fetch failed';
+      if (card.title.indexOf('Loading') === 0) {
+        card.title = card.kind === 'album' ? 'Album' : 'Track';
+        patch.title = card.title;
+      }
+      console.warn('oEmbed failed for', card.url, oembedResult.reason);
+    }
+
+    if (artistResult.status === 'fulfilled' && typeof artistResult.value === 'string' && artistResult.value) {
+      card.artist = artistResult.value;
+      patch.artist = card.artist;
+    }
+    const artistFailed = artistResult.status === 'rejected';
+    if (artistFailed) console.warn('Spotify artist lookup failed for', card.url, artistResult.reason);
+
+    if (Object.keys(patch).length > 0) updateCardMeta(card.localId, patch);
+    return { oembedFailed, artistFailed };
   }
 
   // ─── QR ──────────────────────────────────────────────────────────────────
@@ -309,7 +351,7 @@
     const artistEl = document.createElement('input');
     artistEl.type = 'text';
     artistEl.className = 'card-artist';
-    artistEl.placeholder = 'Artist (type name)';
+    artistEl.placeholder = spotify.isSignedIn() ? 'Artist (type name)' : 'Artist (sign in or type name)';
     artistEl.value = card.artist || '';
     artistEl.setAttribute('aria-label', 'Artist for ' + (card.title || 'this card'));
     artistEl.autocomplete = 'off';
@@ -320,6 +362,7 @@
 
     const syncArtist = () => {
       card.artist = artistEl.value.trim();
+      card.artistEdited = true;
       artistPrintEl.textContent = card.artist;
     };
     artistEl.addEventListener('input', syncArtist);
@@ -388,6 +431,13 @@
       // Update placeholder cover alt if still placeholder? not critical.
     }
 
+    if (patch.artist !== undefined) {
+      const artistEl = el.querySelector('.card-artist');
+      if (artistEl && document.activeElement !== artistEl) artistEl.value = card.artist || '';
+      const artistPrintEl = el.querySelector('.card-artist-print');
+      if (artistPrintEl) artistPrintEl.textContent = card.artist || '';
+    }
+
     if (patch.cover !== undefined) {
       const old = el.querySelector('.card-cover');
       if (old) {
@@ -441,7 +491,8 @@
     // Preserve artist edits from previous generation (keyed by canonical URL).
     const previousArtistByUrl = new Map();
     for (const c of cards) {
-      if (c.artist) previousArtistByUrl.set(c.url, c.artist);
+      if (c.artistEdited) previousArtistByUrl.set(c.url, { artist: c.artist, edited: true });
+      else if (c.artist && !previousArtistByUrl.has(c.url)) previousArtistByUrl.set(c.url, { artist: c.artist, edited: false });
     }
 
     lines.forEach((line, index) => {
@@ -463,7 +514,8 @@
         url: parsed.url,
         uri: parsed.uri,
         title: parsed.kind === 'album' ? 'Loading album…' : 'Loading track…',
-        artist: previousArtistByUrl.get(parsed.url) || '',
+        artist: (previousArtistByUrl.get(parsed.url) || {}).artist || '',
+        artistEdited: !!(previousArtistByUrl.get(parsed.url) || {}).edited,
         cover: '',
         status: 'loading',
       });
@@ -483,39 +535,31 @@
     // Kick off metadata fetches.
     let pending = cards.length;
     let failed = 0;
+    let artistFailures = 0;
 
     const updateSummary = () => {
       const parts = [];
       parts.push('<span class="status-ok">' + cards.length + ' card' + (cards.length === 1 ? '' : 's') + ' ready to print.</span>');
       if (pending > 0) parts.push(' Fetching metadata… (' + pending + ' left)');
       if (failed > 0) parts.push(' <span class="status-error">' + failed + ' metadata fetch' + (failed === 1 ? '' : 'es') + ' failed (you can still print/edit them).</span>');
+      if (artistFailures > 0) parts.push(' <span class="status-error">' + artistFailures + ' artist lookup' + (artistFailures === 1 ? '' : 's') + ' failed (type them by hand or sign in again).</span>');
+      if (!spotify.isSignedIn() && pending === 0) parts.push(' <a href="#" id="signInHint">Sign in with Spotify</a> to fill artist names automatically.');
       if (dupes > 0) parts.push(' Skipped ' + dupes + ' duplicate' + (dupes === 1 ? '' : 's') + '.');
       if (errors.length > 0) {
         parts.push('<ul class="status-list">' + errors.map((e) => '<li>' + escapeHtml(e) + '</li>').join('') + '</ul>');
       }
       setStatus(parts.join(''));
+      const signInHint = document.getElementById('signInHint');
+      if (signInHint) signInHint.addEventListener('click', (e) => { e.preventDefault(); void spotify.beginLogin(); });
     };
 
     updateSummary();
 
     for (const card of cards) {
-      fetchOembed(card.url)
-        .then((meta) => {
-          card.status = 'ready';
-          if (meta.title) card.title = meta.title;
-          else if (card.title.indexOf('Loading') === 0) card.title = card.kind === 'album' ? 'Untitled album' : 'Untitled track';
-          if (meta.cover) card.cover = meta.cover;
-          updateCardMeta(card.localId, { title: card.title, cover: card.cover });
-        })
-        .catch((err) => {
-          card.status = 'error';
-          card.error = err && err.message ? err.message : 'Metadata fetch failed';
-          if (card.title.indexOf('Loading') === 0) {
-            card.title = card.kind === 'album' ? 'Album' : 'Track';
-            updateCardMeta(card.localId, { title: card.title });
-          }
-          failed++;
-          console.warn('oEmbed failed for', card.url, err);
+      loadCardMetadata(card)
+        .then(({ oembedFailed, artistFailed }) => {
+          if (oembedFailed) failed++;
+          if (artistFailed) artistFailures++;
         })
         .finally(() => {
           pending--;
@@ -523,6 +567,41 @@
         });
     }
   }
+
+  // ─── Spotify sign-in ─────────────────────────────────────────────────────
+  function syncAuthButton() {
+    const signedIn = spotify.isSignedIn();
+    spotifyAuthBtn.textContent = signedIn ? 'Spotify connected ✓' : 'Sign in with Spotify';
+    spotifyAuthBtn.title = signedIn
+      ? 'Artist names are auto-filled. Click to sign out.'
+      : 'Sign in to auto-fill artist names from Spotify.';
+    spotifyAuthBtn.setAttribute('aria-pressed', String(signedIn));
+  }
+
+  function fillExistingArtists() {
+    const targets = cards.filter((c) => !c.artistEdited && !c.artist);
+    for (const card of targets) {
+      spotify.fetchArtists(card.kind, card.spotifyId)
+        .then((artists) => {
+          if (artists) {
+            card.artist = artists;
+            updateCardMeta(card.localId, { artist: artists });
+          }
+        })
+        .catch((err) => console.warn('Spotify artist lookup failed for', card.url, err));
+    }
+  }
+
+  spotifyAuthBtn.addEventListener('click', () => {
+    if (spotify.isSignedIn()) {
+      spotify.signOut();
+      syncAuthButton();
+      render();
+      if (cards.length > 0) setStatus('<span class="status-ok">Signed out. Artist names can be edited by hand.</span>');
+      return;
+    }
+    void spotify.beginLogin();
+  });
 
   // ─── Events ──────────────────────────────────────────────────────────────
   generateBtn.addEventListener('click', generate);
@@ -564,7 +643,14 @@
   });
 
 
-  // Initial render
+  // Initial render and OAuth callback handling
   render();
+  syncAuthButton();
+  void spotify.handleCallback().then((result) => {
+    syncAuthButton();
+    render();
+    if (result.kind === 'error') setStatus('<span class="status-error">' + escapeHtml(result.message) + '</span>');
+    if (result.kind === 'success' && cards.length > 0) fillExistingArtists();
+  });
 })();
 
