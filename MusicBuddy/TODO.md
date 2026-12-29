@@ -9,8 +9,8 @@
   - Only 1 song queued at a time.
   - If another card is scanned while the queue is full, replace the queued song with the new one (currently scans are ignored when the queue is full — change to replace).
   - Never overtake the currently playing song; the queued song plays after the current one ends.
-- [ ] **No Play now / Stop buttons after a card is scanned**: detected card starts a 5-second countdown (when nothing is currently playing), then plays automatically. Scanning a different card within those 5 seconds switches to that card and restarts the 5-second countdown. (Buttons are already removed — verify across all states.)
-- [ ] **Clear scan feedback**:
-  - Briefly glow the screen (1–2 seconds) when a song/card is scanned.
-  - Clearly show when a song has been added to the queue.
-- [ ] **Camera block during grace timer**: when no songs can currently be scanned/queued (grace window closed, or queue replacement rules disallow it), disable the camera or show a stop/block sign so it is obvious scanning is not active.
+- [x] **No Play now / Stop buttons after a card is scanned**: detected card starts a 5-second countdown (when nothing is currently playing), then plays automatically. Scanning a different card within those 5 seconds switches to that card and restarts the 5-second countdown. (Buttons are already removed — verified across all states.)
+- [x] **Clear scan feedback**:
+  - Briefly glows the screen (1 second) when a song/card is scanned.
+  - Clearly shows when a song has been added or replaced in the queue.
+- [x] **Camera block during grace timer**: when no songs can currently be scanned/queued (grace window closed, or queue replacement rules disallow it), disables scanning and shows a stop/block sign so it is obvious scanning is not active.

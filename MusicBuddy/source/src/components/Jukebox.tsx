@@ -243,6 +243,7 @@ export function Jukebox({
   const [runSettings, setRunSettings] = useState<RunSettings | null>(null);
   const [pendingScan, setPendingScan] = useState<PendingScan | null>(null);
   const [preview, setPreview] = useState<CardPreview | null>(null);
+  const [scanGlow, setScanGlow] = useState(false);
   const tapsRef = useRef<number[]>([]);
   const lockedRun = scanning ? runSettings : null;
   const running = scanning && lockedRun !== null;
@@ -252,6 +253,7 @@ export function Jukebox({
   const activeLanguage = lockedRun?.language ?? language;
   const activeBufferMode = lockedRun?.bufferMode ?? bufferMode;
   const activeGraceSeconds = lockedRun?.graceSeconds ?? graceSeconds;
+  const cameraScanningAllowed = snapshot.bufferOpen && engine.canScanCard() && !pendingScan;
   const hints = HINTS[activeLanguage];
 
   const {
@@ -267,6 +269,8 @@ export function Jukebox({
       if (!engine.canScanCard()) return;
       // Replaces any pending card and restarts the 5-second countdown.
       setPendingScan({ text, firstSeenAt: Date.now() });
+      setScanGlow(true);
+      window.setTimeout(() => setScanGlow(false), 1000);
     },
   );
   useWakeLock(cameraActive);
@@ -289,6 +293,8 @@ export function Jukebox({
 
   const processScan = useCallback((text: string) => {
     setPendingScan(null);
+    setScanGlow(true);
+    window.setTimeout(() => setScanGlow(false), 1000);
     void engine.handleCardText(text);
   }, []);
 
@@ -397,7 +403,7 @@ export function Jukebox({
           </div>
         )}
 
-        <section className={`card camera-card ${scanning ? 'camera-live' : ''}`}>
+        <section className={`card camera-card ${scanning ? 'camera-live' : ''} ${scanGlow ? 'scan-glow' : ''}`}>
           {!scanning ? (
             <div className="start-panel">
               <div className="qr-icon"><QrGlyph /></div>
@@ -531,17 +537,28 @@ export function Jukebox({
                     </div>
                   </div>
                 )}
+                {scanning && snapshot.bufferOpen === false && !pendingScan && (
+                  <div className="camera-block-overlay" role="status" aria-label="Card scanning paused">
+                    <div className="camera-block-sign" aria-hidden="true">⊘</div>
+                    <strong>Scanning paused</strong>
+                    {snapshot.bufferWaitMs > 0 && (
+                      <span>New cards in about {Math.ceil(snapshot.bufferWaitMs / 1000)}s</span>
+                    )}
+                  </div>
+                )}
               </div>
               <div className="camera-caption">
                 <span className="camera-status">
-                  <span className="live-dot" aria-hidden="true" />
+                  <span className={`live-dot ${cameraScanningAllowed ? '' : 'live-dot-blocked'}`} aria-hidden="true" />
                   <span className="camera-status-text">
                     {cameraNotice ??
                       (cameraError
                         ? 'Camera paused'
                         : pendingScan
                           ? hints.cardDetected
-                          : hints.focusCard)}
+                          : !snapshot.bufferOpen
+                            ? 'Scanning paused — grace window closed'
+                            : hints.focusCard)}
                   </span>
                 </span>
               </div>

@@ -685,8 +685,10 @@ export class PlaybackEngine {
     // Once a song is playing, a new card fills or replaces the single queue slot.
     if (this.active && this.active.started) {
       if (!this.getBufferStatus().accepting) return;
+      const replacing = this.queued !== null;
       this.queued = target;
       this.emit();
+      this.setNotice('ok', replacing ? 'Queue updated — the new card is up next.' : 'Card added to the queue — it will play next.');
       return;
     }
 
