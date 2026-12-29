@@ -248,17 +248,19 @@ export class PlaybackEngine {
     }, status.waitMs + 50);
   }
 
-  /** Whether a scanned card may start the first song or occupy the single queue slot. */
-  private queueGateReason(): 'ok' | 'buffer' | 'full' | 'busy' {
+  /**
+   * Whether a scanned card may be accepted right now: to start the first song
+   * when idle, or to fill/replace the single queue slot while a song is playing.
+   */
+  private scanGateReason(): 'ok' | 'buffer' | 'busy' {
     if (this.authExpired || this.connection !== 'ready' || !this.deviceId) return 'busy';
     if (!this.active || !this.active.started) {
-      return this.queued === null && this.pendingKind === null ? 'ok' : 'busy';
+      return !this.active && this.queued === null && this.pendingKind === null ? 'ok' : 'busy';
     }
-    if (this.queued !== null || this.pendingKind !== null) return 'full';
     return this.getBufferStatus().accepting ? 'ok' : 'buffer';
   }
 
-  canQueueCard = (): boolean => this.queueGateReason() === 'ok';
+  canScanCard = (): boolean => this.scanGateReason() === 'ok';
 
   setBufferSettings = (mode: BufferMode, graceSeconds: number): void => {
     this.bufferMode = mode;
@@ -635,8 +637,9 @@ export class PlaybackEngine {
       return;
     }
 
-    // Scans during the grace timer or with a full queue are ignored, never overtaking.
-    if (this.queueGateReason() !== 'ok') {
+    // Scans during the grace timer (or while a start is in progress) are ignored.
+    // A full queue still accepts a replacement; it never overtakes the current song.
+    if (this.scanGateReason() !== 'ok') {
       this.prepared = null;
       return;
     }
@@ -679,13 +682,16 @@ export class PlaybackEngine {
     this.abortController = null;
     this.pendingKind = null;
 
-    // Once a song is playing, a new card only fills the single queue slot.
+    // Once a song is playing, a new card fills or replaces the single queue slot.
     if (this.active && this.active.started) {
-      if (this.queueGateReason() !== 'ok') return;
+      if (!this.getBufferStatus().accepting) return;
       this.queued = target;
       this.emit();
       return;
     }
+
+    // A different song is already starting; do not overtake it.
+    if (this.active) return;
 
     const active = this.beginTarget(target);
     this.emit();

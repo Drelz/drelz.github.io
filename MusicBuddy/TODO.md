@@ -5,7 +5,7 @@
   - Default: 30 seconds (make the duration configurable in setup).
   - **Beginning mode**: new songs can be queued only after the first 30 seconds of the current song.
   - **End mode**: new songs can be queued only during the last 30 seconds of the current song.
-- [ ] **Queue behavior**:
+- [x] **Queue behavior**:
   - Only 1 song queued at a time.
   - If another card is scanned while the queue is full, replace the queued song with the new one (currently scans are ignored when the queue is full — change to replace).
   - Never overtake the currently playing song; the queued song plays after the current one ends.

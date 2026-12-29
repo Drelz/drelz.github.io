@@ -263,8 +263,8 @@ export function Jukebox({
     cameraActive,
     activeFacingModeSetting,
     (text) => {
-      // Ignore scans during the grace timer or when the single queue slot is full.
-      if (!engine.canQueueCard()) return;
+      // Ignore scans while the grace timer blocks cards (or a start is in progress).
+      if (!engine.canScanCard()) return;
       // Replaces any pending card and restarts the 5-second countdown.
       setPendingScan({ text, firstSeenAt: Date.now() });
     },

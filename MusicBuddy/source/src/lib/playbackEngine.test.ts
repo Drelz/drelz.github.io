@@ -116,7 +116,7 @@ describe('PlaybackEngine grace timer and queue', () => {
     vi.useRealTimers();
   });
 
-  it('queues at most one card after the start buffer and plays it after the current song', async () => {
+  it('keeps one queued card, replaces it on a new scan, and plays it after the current song', async () => {
     engine.setBufferMode('start');
 
     await engine.handleCardText(URL_A);
@@ -125,7 +125,7 @@ describe('PlaybackEngine grace timer and queue', () => {
 
     currentState = stateFor(trackA, 0);
     emit('player_state_changed', currentState);
-    expect(engine.canQueueCard()).toBe(false);
+    expect(engine.canScanCard()).toBe(false);
 
     // Scanning during the first 30 seconds does nothing.
     await engine.handleCardText(URL_B);
@@ -136,23 +136,24 @@ describe('PlaybackEngine grace timer and queue', () => {
     await vi.advanceTimersByTimeAsync(30_000);
     currentState = stateFor(trackA, 30_000);
     emit('player_state_changed', currentState);
-    expect(engine.canQueueCard()).toBe(true);
+    expect(engine.canScanCard()).toBe(true);
 
     await engine.handleCardText(URL_B);
     expect(startPlayback).toHaveBeenCalledTimes(1);
     expect(engine.getSnapshot().queued?.title).toBe('Song B');
 
-    // A second queued card is ignored.
-    expect(engine.canQueueCard()).toBe(false);
+    // A second scan replaces the queued card instead of being ignored.
+    expect(engine.canScanCard()).toBe(true);
     await engine.handleCardText(URL_C);
-    expect(engine.getSnapshot().queued?.title).toBe('Song B');
+    expect(startPlayback).toHaveBeenCalledTimes(1);
+    expect(engine.getSnapshot().queued?.title).toBe('Song C');
 
-    // When A ends, B starts automatically; C was never played.
+    // When A ends, C starts automatically; B was replaced before it could play.
     currentState = stateFor(trackA, trackA.tracks[0].durationMs - 50, true);
     emit('player_state_changed', currentState);
     await vi.advanceTimersByTimeAsync(1000);
     expect(startPlayback).toHaveBeenCalledTimes(2);
-    expect(startPlayback).toHaveBeenLastCalledWith('dev', trackB);
+    expect(startPlayback).toHaveBeenLastCalledWith('dev', trackC);
     expect(engine.getSnapshot().queued).toBeNull();
   });
 
@@ -163,17 +164,17 @@ describe('PlaybackEngine grace timer and queue', () => {
     await engine.handleCardText(URL_A);
     currentState = stateFor(trackA, 0);
     emit('player_state_changed', currentState);
-    expect(engine.canQueueCard()).toBe(false);
+    expect(engine.canScanCard()).toBe(false);
 
     await vi.advanceTimersByTimeAsync(9_000);
     currentState = stateFor(trackA, 9_000);
     emit('player_state_changed', currentState);
-    expect(engine.canQueueCard()).toBe(false);
+    expect(engine.canScanCard()).toBe(false);
 
     await vi.advanceTimersByTimeAsync(1_000);
     currentState = stateFor(trackA, 10_000);
     emit('player_state_changed', currentState);
-    expect(engine.canQueueCard()).toBe(true);
+    expect(engine.canScanCard()).toBe(true);
   });
 
   it('only opens the queue in the last 30 seconds in end mode', async () => {
@@ -182,17 +183,17 @@ describe('PlaybackEngine grace timer and queue', () => {
     await engine.handleCardText(URL_A);
     currentState = stateFor(trackA, 0);
     emit('player_state_changed', currentState);
-    expect(engine.canQueueCard()).toBe(false);
+    expect(engine.canScanCard()).toBe(false);
 
     await vi.advanceTimersByTimeAsync(140_000);
     currentState = stateFor(trackA, 140_000);
     emit('player_state_changed', currentState);
-    expect(engine.canQueueCard()).toBe(false);
+    expect(engine.canScanCard()).toBe(false);
 
     await vi.advanceTimersByTimeAsync(10_000);
     currentState = stateFor(trackA, 150_000);
     emit('player_state_changed', currentState);
-    expect(engine.canQueueCard()).toBe(true);
+    expect(engine.canScanCard()).toBe(true);
     expect(engine.getSnapshot().bufferWaitMs).toBe(0);
 
     await engine.handleCardText(URL_B);
