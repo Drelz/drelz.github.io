@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlaybackTarget } from './playbackMath';
+import type { PlaybackEngine } from './playbackEngine';
 import type { SpotifyPlaybackState } from './spotifySdkTypes';
 
 // The engine uses window.setTimeout / clearTimeout (browser runtime).
@@ -8,8 +9,8 @@ import type { SpotifyPlaybackState } from './spotifySdkTypes';
   clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
 };
 
-const startPlayback = vi.fn(async () => {});
-const fetchTrackTarget = vi.fn(async (): Promise<PlaybackTarget> => trackA);
+const startPlayback = vi.fn(async (_deviceId: string, _target: PlaybackTarget) => {});
+const fetchTrackTarget = vi.fn(async (_id: string): Promise<PlaybackTarget> => trackA);
 
 vi.mock('./auth', () => ({
   AuthExpiredError: class AuthExpiredError extends Error {},
@@ -20,8 +21,8 @@ vi.mock('./auth', () => ({
 }));
 
 vi.mock('./spotifyApi', () => ({
-  startPlayback: (...args: unknown[]) => startPlayback(...args),
-  fetchTrackTarget: (...args: unknown[]) => fetchTrackTarget(...args),
+  startPlayback: (deviceId: string, target: PlaybackTarget) => startPlayback(deviceId, target),
+  fetchTrackTarget: (id: string) => fetchTrackTarget(id),
   fetchAlbumTarget: vi.fn(),
   describeApiError: () => 'API error',
 }));
@@ -96,28 +97,26 @@ function tracksById(id: string): PlaybackTarget {
 }
 
 describe('PlaybackEngine grace timer and queue', () => {
+  let engine: PlaybackEngine;
+
   beforeEach(async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
     listeners.clear();
     startPlayback.mockClear();
     fetchTrackTarget.mockImplementation(async (id: string) => tracksById(id));
-    const { PlaybackEngine } = await import('./playbackEngine');
-    const engine = new PlaybackEngine();
+    const { PlaybackEngine: Engine } = await import('./playbackEngine');
+    engine = new Engine();
     await engine.initialize();
     emit('ready', { device_id: 'dev' });
-    (globalThis as { engine: PlaybackEngine }).engine = engine;
   });
 
   afterEach(() => {
-    (globalThis as { engine?: { shutdown: () => void } }).engine?.shutdown();
+    engine.shutdown();
     vi.useRealTimers();
   });
 
-  const getEngine = () => (globalThis as { engine: import('./playbackEngine').PlaybackEngine }).engine;
-
   it('queues at most one card after the start buffer and plays it after the current song', async () => {
-    const engine = getEngine();
     engine.setBufferMode('start');
 
     await engine.handleCardText(URL_A);
@@ -158,7 +157,6 @@ describe('PlaybackEngine grace timer and queue', () => {
   });
 
   it('only opens the queue in the last 30 seconds in end mode', async () => {
-    const engine = getEngine();
     engine.setBufferMode('end');
 
     await engine.handleCardText(URL_A);
