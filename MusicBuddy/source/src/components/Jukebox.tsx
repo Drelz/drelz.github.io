@@ -24,6 +24,12 @@ interface PendingScan {
   firstSeenAt: number;
 }
 
+interface RunSettings {
+  facingMode: FacingMode;
+  language: Language;
+  bufferMode: BufferMode;
+}
+
 function formatTime(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
   const minutes = Math.floor(total / 60);
@@ -219,15 +225,18 @@ export function Jukebox({
   const [facingMode, setFacingMode] = useState<FacingMode>(loadFacingMode);
   const [language, setLanguage] = useState<Language>(loadLanguage);
   const [bufferMode, setBufferMode] = useState<BufferMode>(loadBufferMode);
+  const [runSettings, setRunSettings] = useState<RunSettings | null>(null);
   const [pendingScan, setPendingScan] = useState<PendingScan | null>(null);
   const [preview, setPreview] = useState<CardPreview | null>(null);
   const tapsRef = useRef<number[]>([]);
-  const cameraActive = scanning && snapshot.connection === 'ready' && !snapshot.authExpired;
-  const hints = HINTS[language];
-
-  useEffect(() => {
-    engine.setBufferMode(bufferMode);
-  }, [bufferMode]);
+  const lockedRun = scanning ? runSettings : null;
+  const running = scanning && lockedRun !== null;
+  const cameraActive = running && snapshot.connection === 'ready' && !snapshot.authExpired;
+  // Settings are snapshotted on Start and cannot change for the rest of the run.
+  const activeFacingModeSetting = lockedRun?.facingMode ?? facingMode;
+  const activeLanguage = lockedRun?.language ?? language;
+  const activeBufferMode = lockedRun?.bufferMode ?? bufferMode;
+  const hints = HINTS[activeLanguage];
 
   const {
     videoRef,
@@ -236,7 +245,7 @@ export function Jukebox({
     activeFacingMode,
   } = useQrScanner(
     cameraActive,
-    facingMode,
+    activeFacingModeSetting,
     (text) => {
       // Ignore scans during the grace timer or when the single queue slot is full.
       if (!engine.canQueueCard()) return;
@@ -278,19 +287,27 @@ export function Jukebox({
     if (!cameraActive) setPendingScan(null);
   }, [cameraActive]);
 
-  // No buttons on the camera screen: if the camera fails, return to setup
-  // so an adult can pick another camera and start again.
+  // No buttons on the camera screen: if the camera fails, end the run and return
+  // to setup so an adult can pick another camera and start again.
   useEffect(() => {
     if (!scanning || !cameraError) return;
-    const id = window.setTimeout(() => setScanning(false), CAMERA_ERROR_RETURN_MS);
+    const id = window.setTimeout(() => {
+      engine.stop();
+      setPendingScan(null);
+      setScanning(false);
+      setRunSettings(null);
+    }, CAMERA_ERROR_RETURN_MS);
     return () => window.clearTimeout(id);
   }, [scanning, cameraError]);
 
   const handleStart = () => {
     // Must run synchronously inside the tap gesture to unlock Chrome audio.
     void engine.activateAudio();
+    const locked: RunSettings = { facingMode, language, bufferMode };
+    engine.setBufferMode(locked.bufferMode);
     tapsRef.current = [];
     setPendingScan(null);
+    setRunSettings(locked);
     setScanning(true);
   };
 
@@ -299,6 +316,7 @@ export function Jukebox({
     setPendingScan(null);
     engine.stop();
     setScanning(false);
+    setRunSettings(null);
   };
 
   const handleBrandTap = () => {
@@ -307,16 +325,19 @@ export function Jukebox({
   };
 
   const handleSelectCamera = (mode: FacingMode) => {
+    if (scanning) return;
     setFacingMode(mode);
     saveFacingMode(mode);
   };
 
   const handleSelectLanguage = (next: Language) => {
+    if (scanning) return;
     setLanguage(next);
     saveLanguage(next);
   };
 
   const handleSelectBufferMode = (next: BufferMode) => {
+    if (scanning) return;
     setBufferMode(next);
     saveBufferMode(next);
   };
@@ -486,7 +507,7 @@ export function Jukebox({
           <NowPlayingCard
             view={snapshot.nowPlaying}
             pendingKind={snapshot.pendingKind}
-            bufferMode={snapshot.bufferMode}
+            bufferMode={activeBufferMode}
             hints={hints}
           />
         )}
