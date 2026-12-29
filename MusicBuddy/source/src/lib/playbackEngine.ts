@@ -5,7 +5,13 @@ import {
   expireStoredSession,
   getAccessToken,
 } from './auth';
-import { computeBufferStatus, type BufferMode, type BufferStatus } from './bufferPolicy';
+import {
+  DEFAULT_GRACE_SECONDS,
+  clampGraceSeconds,
+  computeBufferStatus,
+  type BufferMode,
+  type BufferStatus,
+} from './bufferPolicy';
 import { describeCardError, parseSpotifyCard, type CardKind } from './card';
 import {
   END_PAUSE_WINDOW_MS,
@@ -80,6 +86,7 @@ export interface EngineSnapshot {
   pendingKind: CardKind | null;
   nowPlaying: NowPlayingView | null;
   bufferMode: BufferMode;
+  bufferGraceSeconds: number;
   bufferOpen: boolean;
   bufferWaitMs: number;
   queued: QueuedCardView | null;
@@ -110,6 +117,7 @@ export class PlaybackEngine {
     pendingKind: null,
     nowPlaying: null,
     bufferMode: 'start',
+    bufferGraceSeconds: DEFAULT_GRACE_SECONDS,
     bufferOpen: true,
     bufferWaitMs: 0,
     queued: null,
@@ -137,6 +145,7 @@ export class PlaybackEngine {
   private active: ActiveTarget | null = null;
   private queued: PlaybackTarget | null = null;
   private bufferMode: BufferMode = 'start';
+  private bufferGraceSeconds = DEFAULT_GRACE_SECONDS;
   private bufferTimer: number | null = null;
   private playChain: Promise<void> = Promise.resolve();
 
@@ -189,6 +198,7 @@ export class PlaybackEngine {
       pendingKind: this.pendingKind,
       nowPlaying,
       bufferMode: this.bufferMode,
+      bufferGraceSeconds: this.bufferGraceSeconds,
       bufferOpen: buffer.accepting,
       bufferWaitMs: buffer.waitMs,
       queued: queued
@@ -226,7 +236,7 @@ export class PlaybackEngine {
       return { accepting: true, waitMs: 0 };
     }
     const { positionMs, durationMs } = this.currentTrackPosition();
-    return computeBufferStatus(this.bufferMode, positionMs, durationMs);
+    return computeBufferStatus(this.bufferMode, positionMs, durationMs, this.bufferGraceSeconds * 1000);
   }
 
   private armBufferTimer(status: BufferStatus): void {
@@ -250,9 +260,14 @@ export class PlaybackEngine {
 
   canQueueCard = (): boolean => this.queueGateReason() === 'ok';
 
-  setBufferMode = (mode: BufferMode): void => {
+  setBufferSettings = (mode: BufferMode, graceSeconds: number): void => {
     this.bufferMode = mode;
+    this.bufferGraceSeconds = clampGraceSeconds(graceSeconds);
     this.emit();
+  };
+
+  setBufferMode = (mode: BufferMode): void => {
+    this.setBufferSettings(mode, this.bufferGraceSeconds);
   };
 
   private setNotice(tone: Notice['tone'], text: string): void {

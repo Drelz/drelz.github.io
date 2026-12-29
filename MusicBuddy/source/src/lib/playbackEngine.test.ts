@@ -156,6 +156,26 @@ describe('PlaybackEngine grace timer and queue', () => {
     expect(engine.getSnapshot().queued).toBeNull();
   });
 
+  it('uses the configured grace duration', async () => {
+    engine.setBufferSettings('start', 10);
+    expect(engine.getSnapshot().bufferGraceSeconds).toBe(10);
+
+    await engine.handleCardText(URL_A);
+    currentState = stateFor(trackA, 0);
+    emit('player_state_changed', currentState);
+    expect(engine.canQueueCard()).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(9_000);
+    currentState = stateFor(trackA, 9_000);
+    emit('player_state_changed', currentState);
+    expect(engine.canQueueCard()).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    currentState = stateFor(trackA, 10_000);
+    emit('player_state_changed', currentState);
+    expect(engine.canQueueCard()).toBe(true);
+  });
+
   it('only opens the queue in the last 30 seconds in end mode', async () => {
     engine.setBufferMode('end');
 

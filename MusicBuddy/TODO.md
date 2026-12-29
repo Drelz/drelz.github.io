@@ -1,7 +1,7 @@
 # MusicBuddy TODOs
 
-- [ ] **Lock down settings once started**: all settings must be chosen before "Start" and cannot be changed while the app is running (camera front/back, grace duration, grace mode, language, etc.).
-- [ ] **Configurable grace timer before start**:
+- [x] **Lock down settings once started**: all settings must be chosen before "Start" and cannot be changed while the app is running (camera front/back, grace duration, grace mode, language, etc.).
+- [x] **Configurable grace timer before start**:
   - Default: 30 seconds (make the duration configurable in setup).
   - **Beginning mode**: new songs can be queued only after the first 30 seconds of the current song.
   - **End mode**: new songs can be queued only during the last 30 seconds of the current song.

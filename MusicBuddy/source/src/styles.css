@@ -189,6 +189,27 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   color: #12100a;
 }
 .segmented button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seconds-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.seconds-input input {
+  width: 72px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.seconds-input input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seconds-input input:disabled { opacity: 0.45; }
 .setup-help { color: var(--muted); font-size: 0.76rem; line-height: 1.35; }
 .camera-error-notice {
   width: 100%;

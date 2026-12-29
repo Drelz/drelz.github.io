@@ -1,6 +1,13 @@
 export type BufferMode = 'start' | 'end';
 
-export const BUFFER_MS = 30_000;
+export const DEFAULT_GRACE_SECONDS = 30;
+export const MAX_GRACE_SECONDS = 300;
+export const DEFAULT_GRACE_MS = DEFAULT_GRACE_SECONDS * 1000;
+
+export function clampGraceSeconds(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_GRACE_SECONDS;
+  return Math.max(0, Math.min(MAX_GRACE_SECONDS, Math.round(value)));
+}
 
 export interface BufferStatus {
   /** Whether a new card may be queued right now. */
@@ -10,20 +17,26 @@ export interface BufferStatus {
 }
 
 /**
- * Start buffer: cards can be queued after the first 30 seconds of the current song.
- * End buffer: cards can be queued once 30 seconds or less remain of the current song.
+ * Start buffer: cards can be queued after the first grace period of the current song.
+ * End buffer: cards can be queued once the last grace period of the current song begins.
  * Times refer to the currently playing track, including tracks inside an album.
  */
 export function computeBufferStatus(
   mode: BufferMode,
   positionMs: number,
   durationMs: number,
+  graceMs: number = DEFAULT_GRACE_MS,
 ): BufferStatus {
+  if (graceMs <= 0) {
+    // A zero grace timer disables the restriction entirely.
+    return { accepting: true, waitMs: 0 };
+  }
+
   const elapsed = Math.max(0, positionMs);
   const remaining = Math.max(0, durationMs - positionMs);
 
   if (mode === 'start') {
-    const waitMs = Math.max(0, BUFFER_MS - elapsed);
+    const waitMs = Math.max(0, graceMs - elapsed);
     return { accepting: waitMs === 0, waitMs };
   }
 
@@ -31,6 +44,6 @@ export function computeBufferStatus(
     // Unknown track length: don't allow queueing until the player reports a duration.
     return { accepting: false, waitMs: 0 };
   }
-  const waitMs = Math.max(0, remaining - BUFFER_MS);
+  const waitMs = Math.max(0, remaining - graceMs);
   return { accepting: waitMs === 0, waitMs };
 }

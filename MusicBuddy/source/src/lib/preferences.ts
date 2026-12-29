@@ -1,10 +1,11 @@
-import type { BufferMode } from './bufferPolicy';
+import { clampGraceSeconds, type BufferMode } from './bufferPolicy';
 import type { FacingMode } from '../hooks/useQrScanner';
 import type { Language } from './hints';
 
 const LANGUAGE_KEY = 'musicbuddy:language';
 const CAMERA_KEY = 'musicbuddy:camera';
 const BUFFER_KEY = 'musicbuddy:buffer';
+const GRACE_SECONDS_KEY = 'musicbuddy:graceSeconds';
 
 export function loadLanguage(): Language {
   try {
@@ -57,6 +58,27 @@ export function loadBufferMode(): BufferMode {
 export function saveBufferMode(mode: BufferMode): void {
   try {
     localStorage.setItem(BUFFER_KEY, mode);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function loadGraceSeconds(): number {
+  try {
+    const saved = localStorage.getItem(GRACE_SECONDS_KEY);
+    if (saved !== null) {
+      const parsed = Number(saved);
+      if (Number.isFinite(parsed)) return clampGraceSeconds(parsed);
+    }
+  } catch {
+    // Storage may be unavailable in private mode.
+  }
+  return clampGraceSeconds(Number.NaN);
+}
+
+export function saveGraceSeconds(seconds: number): void {
+  try {
+    localStorage.setItem(GRACE_SECONDS_KEY, String(clampGraceSeconds(seconds)));
   } catch {
     // Ignore storage errors.
   }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQrScanner, type FacingMode } from '../hooks/useQrScanner';
 import { useWakeLock } from '../hooks/useWakeLock';
-import { computeBufferStatus, type BufferMode } from '../lib/bufferPolicy';
+import { DEFAULT_GRACE_SECONDS, MAX_GRACE_SECONDS, clampGraceSeconds, computeBufferStatus, type BufferMode } from '../lib/bufferPolicy';
 import { parseSpotifyCard } from '../lib/card';
 import { engine } from '../lib/engineInstance';
 import { HINTS, type Language } from '../lib/hints';
@@ -9,9 +9,11 @@ import type { CardPreview, EngineSnapshot, NowPlayingView, QueuedCardView } from
 import {
   loadBufferMode,
   loadFacingMode,
+  loadGraceSeconds,
   loadLanguage,
   saveBufferMode,
   saveFacingMode,
+  saveGraceSeconds,
   saveLanguage,
 } from '../lib/preferences';
 import { isTripleTap, recordTap } from '../lib/tripleTap';
@@ -28,6 +30,15 @@ interface RunSettings {
   facingMode: FacingMode;
   language: Language;
   bufferMode: BufferMode;
+  graceSeconds: number;
+}
+
+function graceHelp(mode: BufferMode, graceSeconds: number): string {
+  if (graceSeconds <= 0) return 'No grace timer: new cards can be queued at any time.';
+  const unit = graceSeconds === 1 ? 'second' : 'seconds';
+  return mode === 'start'
+    ? `New cards can be queued after the first ${graceSeconds} ${unit} of a song.`
+    : `New cards can be queued in the last ${graceSeconds} ${unit} of a song.`;
 }
 
 function formatTime(ms: number): string {
@@ -118,11 +129,13 @@ function NowPlayingCard({
   view,
   pendingKind,
   bufferMode,
+  graceSeconds,
   hints,
 }: {
   view: NowPlayingView;
   pendingKind: EngineSnapshot['pendingKind'];
   bufferMode: BufferMode;
+  graceSeconds: number;
   hints: (typeof HINTS)[Language];
 }) {
   const [, setTick] = useState(0);
@@ -135,12 +148,12 @@ function NowPlayingCard({
   const elapsed = view.status === 'playing' ? Math.max(0, Date.now() - view.updatedAt) : 0;
   const position = Math.min(view.durationMs || 0, view.positionMs + elapsed);
   const progress = view.durationMs > 0 ? Math.min(100, (position / view.durationMs) * 100) : 0;
-  const buffer = computeBufferStatus(bufferMode, position, view.durationMs);
+  const buffer = computeBufferStatus(bufferMode, position, view.durationMs, graceSeconds * 1000);
   const waitHint = buffer.accepting
     ? null
     : buffer.waitMs > 0
       ? hints.newCardsIn(Math.ceil(buffer.waitMs / 1000))
-      : hints.lastThirtySeconds;
+      : hints.lastSeconds(graceSeconds);
   const statusLabel =
     view.status === 'starting'
       ? 'Starting…'
@@ -225,6 +238,8 @@ export function Jukebox({
   const [facingMode, setFacingMode] = useState<FacingMode>(loadFacingMode);
   const [language, setLanguage] = useState<Language>(loadLanguage);
   const [bufferMode, setBufferMode] = useState<BufferMode>(loadBufferMode);
+  const [graceSeconds, setGraceSeconds] = useState<number>(loadGraceSeconds);
+  const [graceInput, setGraceInput] = useState<string>(() => String(loadGraceSeconds()));
   const [runSettings, setRunSettings] = useState<RunSettings | null>(null);
   const [pendingScan, setPendingScan] = useState<PendingScan | null>(null);
   const [preview, setPreview] = useState<CardPreview | null>(null);
@@ -236,6 +251,7 @@ export function Jukebox({
   const activeFacingModeSetting = lockedRun?.facingMode ?? facingMode;
   const activeLanguage = lockedRun?.language ?? language;
   const activeBufferMode = lockedRun?.bufferMode ?? bufferMode;
+  const activeGraceSeconds = lockedRun?.graceSeconds ?? graceSeconds;
   const hints = HINTS[activeLanguage];
 
   const {
@@ -303,8 +319,8 @@ export function Jukebox({
   const handleStart = () => {
     // Must run synchronously inside the tap gesture to unlock Chrome audio.
     void engine.activateAudio();
-    const locked: RunSettings = { facingMode, language, bufferMode };
-    engine.setBufferMode(locked.bufferMode);
+    const locked: RunSettings = { facingMode, language, bufferMode, graceSeconds };
+    engine.setBufferSettings(locked.bufferMode, locked.graceSeconds);
     tapsRef.current = [];
     setPendingScan(null);
     setRunSettings(locked);
@@ -340,6 +356,26 @@ export function Jukebox({
     if (scanning) return;
     setBufferMode(next);
     saveBufferMode(next);
+  };
+
+  const handleGraceInputChange = (raw: string) => {
+    if (scanning) return;
+    setGraceInput(raw);
+    if (raw.trim() === '') return;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return;
+    const next = clampGraceSeconds(parsed);
+    setGraceSeconds(next);
+    saveGraceSeconds(next);
+  };
+
+  const handleGraceInputBlur = () => {
+    if (scanning) return;
+    const parsed = graceInput.trim() === '' ? DEFAULT_GRACE_SECONDS : Number(graceInput);
+    const next = clampGraceSeconds(parsed);
+    setGraceSeconds(next);
+    setGraceInput(String(next));
+    saveGraceSeconds(next);
   };
 
   return (
@@ -420,15 +456,15 @@ export function Jukebox({
                   </div>
                 </div>
                 <div className="setup-row">
-                  <span className="setup-label">Grace timer</span>
-                  <div className="segmented" role="group" aria-label="Grace timer">
+                  <span className="setup-label">Grace mode</span>
+                  <div className="segmented" role="group" aria-label="Grace mode">
                     <button
                       type="button"
                       aria-pressed={bufferMode === 'start'}
                       className={bufferMode === 'start' ? 'active' : ''}
                       onClick={() => handleSelectBufferMode('start')}
                     >
-                      Start 30s
+                      Start
                     </button>
                     <button
                       type="button"
@@ -436,15 +472,29 @@ export function Jukebox({
                       className={bufferMode === 'end' ? 'active' : ''}
                       onClick={() => handleSelectBufferMode('end')}
                     >
-                      End 30s
+                      End
                     </button>
                   </div>
                 </div>
-                <div className="setup-help">
-                  {bufferMode === 'start'
-                    ? 'New cards can be queued after the first 30 seconds of a song.'
-                    : 'New cards can be queued in the last 30 seconds of a song.'}
+                <div className="setup-row">
+                  <label className="setup-label" htmlFor="grace-seconds">Grace duration</label>
+                  <div className="seconds-input">
+                    <input
+                      id="grace-seconds"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={MAX_GRACE_SECONDS}
+                      step={5}
+                      value={graceInput}
+                      disabled={scanning}
+                      onChange={(event) => handleGraceInputChange(event.target.value)}
+                      onBlur={handleGraceInputBlur}
+                    />
+                    <span>sec</span>
+                  </div>
                 </div>
+                <div className="setup-help">{graceHelp(bufferMode, graceSeconds)}</div>
               </div>
               <button
                 type="button"
@@ -508,6 +558,7 @@ export function Jukebox({
             view={snapshot.nowPlaying}
             pendingKind={snapshot.pendingKind}
             bufferMode={activeBufferMode}
+            graceSeconds={activeGraceSeconds}
             hints={hints}
           />
         )}
