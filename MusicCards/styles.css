@@ -218,6 +218,17 @@ button { cursor: pointer; }
   padding-top: 14px;
   border-top: 1px dashed var(--line-soft);
 }
+.help-note code {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+  background: #f0ece4;
+  border: 1px solid var(--line-soft);
+  border-radius: 5px;
+  padding: 1px 5px;
+  word-break: break-all;
+  user-select: all;
+}
 
 .option-group { margin-bottom: 20px; }
 .select {

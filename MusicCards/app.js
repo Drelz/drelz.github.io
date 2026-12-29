@@ -13,6 +13,8 @@
 
   // ─── Elements ────────────────────────────────────────────────────────────
   const spotifyAuthBtn = document.getElementById('spotifyAuthBtn');
+  const spotifyRedirectNote = document.getElementById('spotifyRedirectNote');
+  const spotifyRedirectUri = document.getElementById('spotifyRedirectUri');
   const linksInput = document.getElementById('linksInput');
   const generateBtn = document.getElementById('generateBtn');
   const clearBtn = document.getElementById('clearBtn');
@@ -576,6 +578,8 @@
       ? 'Artist names are auto-filled. Click to sign out.'
       : 'Sign in to auto-fill artist names from Spotify.';
     spotifyAuthBtn.setAttribute('aria-pressed', String(signedIn));
+    spotifyRedirectUri.textContent = spotify.getRedirectUri();
+    spotifyRedirectNote.hidden = signedIn;
   }
 
   function fillExistingArtists() {

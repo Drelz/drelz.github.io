@@ -39,7 +39,14 @@
   }
 
   function getRedirectUri() {
-    return window.location.origin + window.location.pathname;
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '';
+    // Treat .../index.html the same as the directory URL so only one URI needs registering.
+    if (url.pathname.endsWith('/index.html')) {
+      url.pathname = url.pathname.slice(0, -'index.html'.length);
+    }
+    return url.toString();
   }
 
   function readJson(key, storage) {
