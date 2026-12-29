@@ -84,6 +84,9 @@ export default function App() {
   useEffect(() => {
     const unlock = () => {
       void engine.activateAudio();
+      if (engine.getSnapshot().nowPlaying?.status === 'paused') {
+        void engine.resume();
+      }
     };
     window.addEventListener('pointerdown', unlock, { passive: true });
     return () => window.removeEventListener('pointerdown', unlock);

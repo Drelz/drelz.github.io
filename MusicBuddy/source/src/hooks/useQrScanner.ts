@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { decodeQr } from '../lib/qrDecoder';
+import { decodeQrCandidates } from '../lib/qrDecoder';
 import { updateQrPresence, type QrPresence } from '../lib/qrLatch';
+import { selectQrCard } from '../lib/qrSelect';
 
 const SCAN_INTERVAL_MS = 160;
 const MAX_SCAN_SIDE = 720;
@@ -197,7 +198,8 @@ export function useQrScanner(
             if (canvas.height !== height) canvas.height = height;
             ctx.drawImage(video, 0, 0, width, height);
             const imageData = ctx.getImageData(0, 0, width, height);
-            const text = await decodeQr(imageData);
+            const candidates = await decodeQrCandidates(imageData);
+            const text = selectQrCard(candidates, width, height);
             decodeFailures = 0;
             if (!cancelled) onDecoded(text);
           }

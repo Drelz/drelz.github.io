@@ -1,11 +1,23 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQrScanner, type FacingMode } from '../hooks/useQrScanner';
 import { useWakeLock } from '../hooks/useWakeLock';
+import { computeBufferStatus, type BufferMode } from '../lib/bufferPolicy';
 import { parseSpotifyCard } from '../lib/card';
 import { engine } from '../lib/engineInstance';
-import type { CardPreview, EngineSnapshot, NowPlayingView } from '../lib/playbackEngine';
+import { HINTS, type Language } from '../lib/hints';
+import type { CardPreview, EngineSnapshot, NowPlayingView, QueuedCardView } from '../lib/playbackEngine';
+import {
+  loadBufferMode,
+  loadFacingMode,
+  loadLanguage,
+  saveBufferMode,
+  saveFacingMode,
+  saveLanguage,
+} from '../lib/preferences';
+import { isTripleTap, recordTap } from '../lib/tripleTap';
 
-const DETECT_DELAY_MS = 7000;
+const DETECT_DELAY_MS = 5000;
+const CAMERA_ERROR_RETURN_MS = 3000;
 
 interface PendingScan {
   text: string;
@@ -36,27 +48,12 @@ function QrGlyph() {
   );
 }
 
-function CameraSwapGlyph() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M20 11a8 8 0 0 0-13.7-5.6L4 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M4 4v4h4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M4 13a8 8 0 0 0 13.7 5.6L20 16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M20 20v-4h-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 function PendingScanCard({
   pending,
   preview,
-  onPlayNow,
-  onCancel,
 }: {
   pending: PendingScan;
   preview: CardPreview | null;
-  onPlayNow: () => void;
-  onCancel: () => void;
 }) {
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -100,17 +97,12 @@ function PendingScanCard({
       ) : (
         <div className="pending-top">
           <span className="badge">CARD DETECTED</span>
-          <span className="pending-timer">Playing in {seconds}s…</span>
+          <span className="pending-timer">{seconds}s</span>
         </div>
       )}
       {!preview && <div className="pending-kind">{kindLabel}</div>}
-      <div className="pending-url" title={pending.text}>{pending.text}</div>
       <div className="progress" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
         <div className="progress-fill" style={{ width: `${progress}%` }} />
-      </div>
-      <div className="pending-actions">
-        <button type="button" className="btn btn-primary" onClick={onPlayNow}>Play now</button>
-        <button type="button" className="btn btn-ghost" onClick={onCancel}>Cancel</button>
       </div>
     </section>
   );
@@ -119,9 +111,13 @@ function PendingScanCard({
 function NowPlayingCard({
   view,
   pendingKind,
+  bufferMode,
+  hints,
 }: {
   view: NowPlayingView;
   pendingKind: EngineSnapshot['pendingKind'];
+  bufferMode: BufferMode;
+  hints: (typeof HINTS)[Language];
 }) {
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -133,6 +129,12 @@ function NowPlayingCard({
   const elapsed = view.status === 'playing' ? Math.max(0, Date.now() - view.updatedAt) : 0;
   const position = Math.min(view.durationMs || 0, view.positionMs + elapsed);
   const progress = view.durationMs > 0 ? Math.min(100, (position / view.durationMs) * 100) : 0;
+  const buffer = computeBufferStatus(bufferMode, position, view.durationMs);
+  const waitHint = buffer.accepting
+    ? null
+    : buffer.waitMs > 0
+      ? hints.newCardsIn(Math.ceil(buffer.waitMs / 1000))
+      : hints.lastThirtySeconds;
   const statusLabel =
     view.status === 'starting'
       ? 'Starting…'
@@ -177,7 +179,31 @@ function NowPlayingCard({
         <span>{formatTime(view.durationMs)}</span>
       </div>
 
+      {waitHint && <div className="buffer-hint">{waitHint}</div>}
       {pendingKind && <div className="loading-next">Loading the next {pendingKind} card…</div>}
+    </section>
+  );
+}
+
+function QueuedCard({ queued }: { queued: QueuedCardView }) {
+  return (
+    <section className="card queued-card" aria-label="Up next">
+      <div className="now-top">
+        <div className="art">
+          {queued.imageUrl ? (
+            <img src={queued.imageUrl} alt="" />
+          ) : (
+            <span className="art-placeholder">♫</span>
+          )}
+        </div>
+        <div className="now-meta">
+          <div className="now-labels">
+            <span className="badge">UP NEXT</span>
+          </div>
+          <div className="now-title" title={queued.title}>{queued.title}</div>
+          <div className="now-subtitle" title={queued.subtitle}>{queued.subtitle}</div>
+        </div>
+      </div>
     </section>
   );
 }
@@ -190,21 +216,31 @@ export function Jukebox({
   onLogout: () => void;
 }) {
   const [scanning, setScanning] = useState(false);
-  const [facingMode, setFacingMode] = useState<FacingMode>('environment');
+  const [facingMode, setFacingMode] = useState<FacingMode>(loadFacingMode);
+  const [language, setLanguage] = useState<Language>(loadLanguage);
+  const [bufferMode, setBufferMode] = useState<BufferMode>(loadBufferMode);
   const [pendingScan, setPendingScan] = useState<PendingScan | null>(null);
   const [preview, setPreview] = useState<CardPreview | null>(null);
+  const tapsRef = useRef<number[]>([]);
   const cameraActive = scanning && snapshot.connection === 'ready' && !snapshot.authExpired;
+  const hints = HINTS[language];
+
+  useEffect(() => {
+    engine.setBufferMode(bufferMode);
+  }, [bufferMode]);
 
   const {
     videoRef,
     error: cameraError,
     notice: cameraNotice,
     activeFacingMode,
-    retry: retryCamera,
   } = useQrScanner(
     cameraActive,
     facingMode,
     (text) => {
+      // Ignore scans during the grace timer or when the single queue slot is full.
+      if (!engine.canQueueCard()) return;
+      // Replaces any pending card and restarts the 5-second countdown.
       setPendingScan({ text, firstSeenAt: Date.now() });
     },
   );
@@ -242,31 +278,59 @@ export function Jukebox({
     if (!cameraActive) setPendingScan(null);
   }, [cameraActive]);
 
+  // No buttons on the camera screen: if the camera fails, return to setup
+  // so an adult can pick another camera and start again.
+  useEffect(() => {
+    if (!scanning || !cameraError) return;
+    const id = window.setTimeout(() => setScanning(false), CAMERA_ERROR_RETURN_MS);
+    return () => window.clearTimeout(id);
+  }, [scanning, cameraError]);
+
   const handleStart = () => {
     // Must run synchronously inside the tap gesture to unlock Chrome audio.
     void engine.activateAudio();
+    tapsRef.current = [];
+    setPendingScan(null);
     setScanning(true);
   };
 
-  const handleStop = () => {
+  const handleExit = () => {
+    tapsRef.current = [];
     setPendingScan(null);
     engine.stop();
     setScanning(false);
   };
 
-  const handleSwitchCamera = () => {
-    setPendingScan(null);
-    setFacingMode((mode) => (mode === 'environment' ? 'user' : 'environment'));
+  const handleBrandTap = () => {
+    tapsRef.current = recordTap(tapsRef.current, Date.now());
+    if (isTripleTap(tapsRef.current)) handleExit();
   };
 
-  const cameraLabel = activeFacingMode === 'user' ? 'Front' : 'Rear';
-  const switchLabel = activeFacingMode === 'user' ? 'Switch to rear camera' : 'Switch to front camera';
+  const handleSelectCamera = (mode: FacingMode) => {
+    setFacingMode(mode);
+    saveFacingMode(mode);
+  };
+
+  const handleSelectLanguage = (next: Language) => {
+    setLanguage(next);
+    saveLanguage(next);
+  };
+
+  const handleSelectBufferMode = (next: BufferMode) => {
+    setBufferMode(next);
+    saveBufferMode(next);
+  };
 
   return (
     <div className="shell">
       <header className="topbar">
-        <div className="brand">MusicBuddy</div>
-        <button type="button" className="link-btn" onClick={onLogout}>Log out</button>
+        {scanning ? (
+          <button type="button" className="brand brand-exit" onClick={handleBrandTap}>
+            MusicBuddy
+          </button>
+        ) : (
+          <div className="brand">MusicBuddy</div>
+        )}
       </header>
 
       <main className="main">
@@ -285,6 +349,82 @@ export function Jukebox({
                 Point your camera at a Spotify track or album QR code. The music plays on this phone
                 and stops by itself at the end.
               </p>
+              {cameraError && (
+                <div className="notice notice-error camera-error-notice" role="alert">
+                  <strong>{cameraError.title}</strong>
+                  <span>{cameraError.message}</span>
+                </div>
+              )}
+              <div className="setup-controls">
+                <div className="setup-row">
+                  <span className="setup-label">Camera</span>
+                  <div className="segmented" role="group" aria-label="Camera">
+                    <button
+                      type="button"
+                      aria-pressed={facingMode === 'environment'}
+                      className={facingMode === 'environment' ? 'active' : ''}
+                      onClick={() => handleSelectCamera('environment')}
+                    >
+                      Rear
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={facingMode === 'user'}
+                      className={facingMode === 'user' ? 'active' : ''}
+                      onClick={() => handleSelectCamera('user')}
+                    >
+                      Front
+                    </button>
+                  </div>
+                </div>
+                <div className="setup-row">
+                  <span className="setup-label">Language</span>
+                  <div className="segmented" role="group" aria-label="Language">
+                    <button
+                      type="button"
+                      aria-pressed={language === 'en'}
+                      className={language === 'en' ? 'active' : ''}
+                      onClick={() => handleSelectLanguage('en')}
+                    >
+                      English
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={language === 'da'}
+                      className={language === 'da' ? 'active' : ''}
+                      onClick={() => handleSelectLanguage('da')}
+                    >
+                      Dansk
+                    </button>
+                  </div>
+                </div>
+                <div className="setup-row">
+                  <span className="setup-label">Grace timer</span>
+                  <div className="segmented" role="group" aria-label="Grace timer">
+                    <button
+                      type="button"
+                      aria-pressed={bufferMode === 'start'}
+                      className={bufferMode === 'start' ? 'active' : ''}
+                      onClick={() => handleSelectBufferMode('start')}
+                    >
+                      Start 30s
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={bufferMode === 'end'}
+                      className={bufferMode === 'end' ? 'active' : ''}
+                      onClick={() => handleSelectBufferMode('end')}
+                    >
+                      End 30s
+                    </button>
+                  </div>
+                </div>
+                <div className="setup-help">
+                  {bufferMode === 'start'
+                    ? 'New cards can be queued after the first 30 seconds of a song.'
+                    : 'New cards can be queued in the last 30 seconds of a song.'}
+                </div>
+              </div>
               <button
                 type="button"
                 className="btn btn-primary btn-large"
@@ -294,6 +434,7 @@ export function Jukebox({
                 Start
               </button>
               <div className="start-hint">Track and album codes only</div>
+              <button type="button" className="link-btn logout-row" onClick={onLogout}>Log out</button>
             </div>
           ) : (
             <>
@@ -316,21 +457,6 @@ export function Jukebox({
                     <div className="camera-error-card">
                       <div className="camera-error-title">{cameraError.title}</div>
                       <p>{cameraError.message}</p>
-                      <div className="camera-error-actions">
-                        <button type="button" className="btn btn-primary" onClick={retryCamera}>
-                          Retry
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-ghost"
-                          onClick={() => {
-                            setPendingScan(null);
-                            setScanning(false);
-                          }}
-                        >
-                          Stop camera
-                        </button>
-                      </div>
                     </div>
                   </div>
                 )}
@@ -343,66 +469,32 @@ export function Jukebox({
                       (cameraError
                         ? 'Camera paused'
                         : pendingScan
-                          ? 'Card detected — get ready!'
-                          : 'Point the camera at a card')}
+                          ? hints.cardDetected
+                          : hints.focusCard)}
                   </span>
                 </span>
-                <button
-                  type="button"
-                  className="camera-switch"
-                  onClick={handleSwitchCamera}
-                  aria-label={switchLabel}
-                  title={switchLabel}
-                >
-                  <CameraSwapGlyph />
-                  <span>{cameraLabel}</span>
-                </button>
               </div>
             </>
           )}
         </section>
 
         {scanning && pendingScan && (
-          <PendingScanCard
-            pending={pendingScan}
-            preview={preview}
-            onPlayNow={() => processScan(pendingScan.text)}
-            onCancel={() => setPendingScan(null)}
-          />
+          <PendingScanCard pending={pendingScan} preview={preview} />
         )}
 
         {scanning && snapshot.nowPlaying && (
-          <NowPlayingCard view={snapshot.nowPlaying} pendingKind={snapshot.pendingKind} />
+          <NowPlayingCard
+            view={snapshot.nowPlaying}
+            pendingKind={snapshot.pendingKind}
+            bufferMode={snapshot.bufferMode}
+            hints={hints}
+          />
         )}
+
+        {scanning && snapshot.queued && <QueuedCard queued={snapshot.queued} />}
 
         {scanning && !snapshot.nowPlaying && snapshot.pendingKind && (
           <div className="card empty-card">Loading that {snapshot.pendingKind} card…</div>
-        )}
-
-        {scanning && !snapshot.nowPlaying && !snapshot.pendingKind && !pendingScan && !cameraError && (
-          <div className="card empty-card">
-            Ready for a card. Hold the QR code inside the frame.
-          </div>
-        )}
-
-        {scanning && (
-          <div className="controls">
-            {snapshot.nowPlaying?.status === 'paused' && (
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  void engine.activateAudio();
-                  void engine.resume();
-                }}
-              >
-                Play
-              </button>
-            )}
-            <button type="button" className="btn btn-stop" onClick={handleStop}>
-              Stop
-            </button>
-          </div>
         )}
       </main>
     </div>

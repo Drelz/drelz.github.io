@@ -1,5 +1,6 @@
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
+import { selectQrCard, type QrCandidate } from './qrSelect';
 
 // Serve the wasm from our own build output instead of the default jsDelivr CDN.
 prepareZXingModule({
@@ -9,14 +10,20 @@ prepareZXingModule({
   },
 });
 
-export async function decodeQr(imageData: ImageData): Promise<string | null> {
+const MAX_CARDS_PER_FRAME = 8;
+
+export async function decodeQrCandidates(imageData: ImageData): Promise<QrCandidate[]> {
   const results = await readBarcodes(imageData, {
     formats: ['QRCode'],
     tryHarder: true,
-    maxNumberOfSymbols: 1,
+    maxNumberOfSymbols: MAX_CARDS_PER_FRAME,
   });
-  for (const result of results) {
-    if (result.isValid && result.text) return result.text;
-  }
-  return null;
+  return results
+    .filter((result) => result.isValid && result.text)
+    .map((result) => ({ text: result.text, position: result.position }));
+}
+
+export async function decodeQr(imageData: ImageData): Promise<string | null> {
+  const candidates = await decodeQrCandidates(imageData);
+  return selectQrCard(candidates, imageData.width, imageData.height);
 }

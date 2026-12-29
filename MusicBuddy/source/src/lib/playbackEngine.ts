@@ -5,6 +5,7 @@ import {
   expireStoredSession,
   getAccessToken,
 } from './auth';
+import { computeBufferStatus, type BufferMode, type BufferStatus } from './bufferPolicy';
 import { describeCardError, parseSpotifyCard, type CardKind } from './card';
 import {
   END_PAUSE_WINDOW_MS,
@@ -64,6 +65,13 @@ export interface NowPlayingView {
   updatedAt: number;
 }
 
+export interface QueuedCardView {
+  kind: CardKind;
+  title: string;
+  subtitle: string;
+  imageUrl?: string;
+}
+
 export interface EngineSnapshot {
   connection: 'idle' | 'connecting' | 'ready' | 'error';
   connectionError: string | null;
@@ -71,6 +79,10 @@ export interface EngineSnapshot {
   notice: Notice | null;
   pendingKind: CardKind | null;
   nowPlaying: NowPlayingView | null;
+  bufferMode: BufferMode;
+  bufferOpen: boolean;
+  bufferWaitMs: number;
+  queued: QueuedCardView | null;
 }
 
 interface ActiveTarget {
@@ -97,6 +109,10 @@ export class PlaybackEngine {
     notice: null,
     pendingKind: null,
     nowPlaying: null,
+    bufferMode: 'start',
+    bufferOpen: true,
+    bufferWaitMs: 0,
+    queued: null,
   };
 
   private player: SpotifyPlayer | null = null;
@@ -119,6 +135,9 @@ export class PlaybackEngine {
   private prepared: { text: string; target: PlaybackTarget; at: number } | null = null;
   private pendingKind: CardKind | null = null;
   private active: ActiveTarget | null = null;
+  private queued: PlaybackTarget | null = null;
+  private bufferMode: BufferMode = 'start';
+  private bufferTimer: number | null = null;
   private playChain: Promise<void> = Promise.resolve();
 
   subscribe = (listener: () => void): (() => void) => {
@@ -159,6 +178,9 @@ export class PlaybackEngine {
         updatedAt: active.lastUpdatedAt,
       };
     }
+    const buffer = this.getBufferStatus();
+    this.armBufferTimer(buffer);
+    const queued = this.queued;
     this.snapshot = {
       connection: this.connection,
       connectionError: this.connectionError,
@@ -166,9 +188,72 @@ export class PlaybackEngine {
       notice: this.notice,
       pendingKind: this.pendingKind,
       nowPlaying,
+      bufferMode: this.bufferMode,
+      bufferOpen: buffer.accepting,
+      bufferWaitMs: buffer.waitMs,
+      queued: queued
+        ? {
+            kind: queued.kind,
+            title: queued.title,
+            subtitle: queued.subtitle,
+            imageUrl: queued.imageUrl,
+          }
+        : null,
     };
     for (const listener of this.listeners) listener();
   }
+
+  private clearBufferTimer(): void {
+    if (this.bufferTimer !== null) window.clearTimeout(this.bufferTimer);
+    this.bufferTimer = null;
+  }
+
+  /** Position of the currently playing track (not the full remaining album). */
+  private currentTrackPosition(): { positionMs: number; durationMs: number } {
+    const active = this.active;
+    if (!active || !active.started) return { positionMs: 0, durationMs: 0 };
+    const elapsed = active.lastPaused ? 0 : Math.max(0, Date.now() - active.lastUpdatedAt);
+    const durationMs = active.lastDurationMs;
+    const positionMs = active.lastPositionMs + elapsed;
+    return {
+      positionMs: durationMs > 0 ? Math.min(durationMs, positionMs) : positionMs,
+      durationMs,
+    };
+  }
+
+  private getBufferStatus(): BufferStatus {
+    if (!this.active || !this.active.started || this.authExpired) {
+      return { accepting: true, waitMs: 0 };
+    }
+    const { positionMs, durationMs } = this.currentTrackPosition();
+    return computeBufferStatus(this.bufferMode, positionMs, durationMs);
+  }
+
+  private armBufferTimer(status: BufferStatus): void {
+    this.clearBufferTimer();
+    if (status.accepting || status.waitMs <= 0) return;
+    this.bufferTimer = window.setTimeout(() => {
+      this.bufferTimer = null;
+      if (this.active && this.active.started && !this.authExpired) this.emit();
+    }, status.waitMs + 50);
+  }
+
+  /** Whether a scanned card may start the first song or occupy the single queue slot. */
+  private queueGateReason(): 'ok' | 'buffer' | 'full' | 'busy' {
+    if (this.authExpired || this.connection !== 'ready' || !this.deviceId) return 'busy';
+    if (!this.active || !this.active.started) {
+      return this.queued === null && this.pendingKind === null ? 'ok' : 'busy';
+    }
+    if (this.queued !== null || this.pendingKind !== null) return 'full';
+    return this.getBufferStatus().accepting ? 'ok' : 'buffer';
+  }
+
+  canQueueCard = (): boolean => this.queueGateReason() === 'ok';
+
+  setBufferMode = (mode: BufferMode): void => {
+    this.bufferMode = mode;
+    this.emit();
+  };
 
   private setNotice(tone: Notice['tone'], text: string): void {
     if (this.noticeTimer !== null) window.clearTimeout(this.noticeTimer);
@@ -281,6 +366,8 @@ export class PlaybackEngine {
     this.abortController = null;
     this.prepared = null;
     this.pendingKind = null;
+    this.queued = null;
+    this.clearBufferTimer();
     if (this.active) {
       this.clearActiveTimers(this.active);
       this.active = null;
@@ -533,6 +620,12 @@ export class PlaybackEngine {
       return;
     }
 
+    // Scans during the grace timer or with a full queue are ignored, never overtaking.
+    if (this.queueGateReason() !== 'ok') {
+      this.prepared = null;
+      return;
+    }
+
     const seq = ++this.requestSeq;
     this.abortController?.abort();
     const controller = new AbortController();
@@ -570,9 +663,21 @@ export class PlaybackEngine {
     if (seq !== this.requestSeq || this.authExpired) return;
     this.abortController = null;
     this.pendingKind = null;
+
+    // Once a song is playing, a new card only fills the single queue slot.
+    if (this.active && this.active.started) {
+      if (this.queueGateReason() !== 'ok') return;
+      this.queued = target;
+      this.emit();
+      return;
+    }
+
     const active = this.beginTarget(target);
     this.emit();
+    await this.playActive(active);
+  };
 
+  private async playActive(active: ActiveTarget): Promise<void> {
     await this.enqueuePlay(async () => {
       if (active !== this.active) return;
       const deviceId = this.deviceId;
@@ -600,7 +705,16 @@ export class PlaybackEngine {
         await this.failActiveInQueue(active, describeApiError(error, 'start'));
       }
     });
-  };
+  }
+
+  private promoteQueued(): void {
+    const target = this.queued;
+    if (!target || this.authExpired || this.connection !== 'ready' || !this.deviceId) return;
+    this.queued = null;
+    const active = this.beginTarget(target);
+    this.emit();
+    void this.playActive(active);
+  }
 
   private beginTarget(target: PlaybackTarget): ActiveTarget {
     this.generation += 1;
@@ -645,6 +759,7 @@ export class PlaybackEngine {
     if (active !== this.active) return;
     this.clearActiveTimers(active);
     this.active = null;
+    this.queued = null;
     this.emit();
     await this.pauseThroughQueue();
     if (this.active === null) this.setNotice('error', message);
@@ -654,6 +769,7 @@ export class PlaybackEngine {
     if (active !== this.active) return;
     this.clearActiveTimers(active);
     this.active = null;
+    this.queued = null;
     this.emit();
     await this.pausePlayerSafe();
     if (this.active === null) this.setNotice('error', message);
@@ -666,6 +782,10 @@ export class PlaybackEngine {
     if (active !== this.active) return;
     this.clearActiveTimers(active);
     this.active = null;
+    if (this.queued && !this.authExpired && this.connection === 'ready') {
+      this.promoteQueued();
+      return;
+    }
     if (notice) this.setNotice(notice.tone, notice.text);
     else this.emit();
   }
@@ -762,7 +882,7 @@ export class PlaybackEngine {
       if (!state.paused) {
         active.completing = true;
         this.pauseThroughQueue();
-        this.setNotice('info', AUTOPLAY_NOTICE);
+        if (!this.queued) this.setNotice('info', AUTOPLAY_NOTICE);
       }
       this.finishActive(active);
       return;
@@ -831,6 +951,8 @@ export class PlaybackEngine {
     this.prepared = null;
     this.generation += 1;
     this.pendingKind = null;
+    this.queued = null;
+    this.clearBufferTimer();
     if (this.active) {
       this.clearActiveTimers(this.active);
       this.active = null;
@@ -846,7 +968,7 @@ export class PlaybackEngine {
     try {
       await player.resume();
     } catch {
-      this.setNotice('error', "Couldn't resume playback. Tap Stop, then scan the card again.");
+      this.setNotice('error', "Couldn't resume playback. Tap the MusicBuddy name 3 times to exit, then scan again.");
     }
   };
 
@@ -859,6 +981,8 @@ export class PlaybackEngine {
     this.abortController = null;
     this.prepared = null;
     this.pendingKind = null;
+    this.queued = null;
+    this.clearBufferTimer();
     if (this.active) {
       this.clearActiveTimers(this.active);
       this.active = null;
